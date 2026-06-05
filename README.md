@@ -15,6 +15,7 @@ Demo 视频链接：待录制后补充。
 - 术语表会把 `latency`、`RAG`、`vector database` 等术语稳定成指定中文译法。
 - 页面展示平均延迟、修正次数、稳定字幕比例和中文字幕字数。
 - 支持中文语音播报和 WebVTT 字幕导出。
+- 可切换到 Qwen Omni 麦克风实时流，通过阿里百炼免费额度模型做真实语音识别和翻译。
 
 ## 运行方式
 
@@ -22,6 +23,62 @@ Demo 视频链接：待录制后补充。
 npm install
 npm run dev
 ```
+
+## 接入阿里 Qwen Omni 实时语音
+
+真实麦克风模式使用阿里百炼 DashScope Qwen Omni realtime WebSocket。为了不把 API Key 暴露在浏览器里，项目提供本地 Node 代理：
+
+1. 复制环境变量文件。
+
+```bash
+cp .env.example .env
+```
+
+Windows PowerShell：
+
+```powershell
+Copy-Item .env.example .env
+```
+
+2. 在 `.env` 中填写：
+
+```bash
+DASHSCOPE_API_KEY=你的阿里百炼 DashScope API Key
+QWEN_PROXY_PORT=8787
+VITE_QWEN_PROXY_HOST=127.0.0.1:8787
+```
+
+3. 启动 Qwen 代理。
+
+```bash
+npm run qwen:proxy
+```
+
+4. 另开一个终端启动前端。
+
+```bash
+npm run dev
+```
+
+5. 页面中把“输入源”切换为“Qwen Omni 麦克风”，选择 realtime 模型后点击“开始同传”。
+
+当前模型白名单包含你指定的这些模型：
+
+- `qwen3.5-omni-plus-2026-03-15`
+- `qwen3.5-omni-plus-realtime`
+- `qwen3.5-omni-flash`
+- `qwen3.5-omni-plus-realtime-2026-03-15`
+- `qwen3.5-omni-flash-realtime-2026-03-15`
+- `qwen3.5-omni-flash-realtime`
+- `qwen3.5-omni-plus`
+- `qwen3.5-omni-flash-2026-03-15`
+
+其中麦克风实时同传只开放 `realtime` 模型，因为普通 plus / flash 模型更适合 HTTP 多模态请求，不适合浏览器实时音频流。
+
+官方参考：
+
+- 阿里云百炼模型列表：<https://help.aliyun.com/zh/model-studio/models>
+- Qwen realtime 多模态 API：<https://docs.qwencloud.com/api-reference/real-time-multimodal>
 
 构建和测试：
 
@@ -37,6 +94,7 @@ npm run build
 - Vite：开发服务器和构建工具。
 - Vitest：核心字幕逻辑测试。
 - lucide-react：按钮和面板图标。
+- ws：本地 Qwen Realtime WebSocket 代理。
 
 原创功能主要位于：
 
@@ -44,9 +102,12 @@ npm run build
 - `src/domain/glossary.ts`：术语表替换。
 - `src/domain/exporters.ts`：WebVTT 导出。
 - `src/domain/summary.ts`：会后总结生成。
+- `src/providers/qwenOmni.ts`：Qwen 模型白名单、Realtime session 配置和事件映射。
+- `src/providers/qwenRealtimeClient.ts`：浏览器麦克风采集和 Qwen Realtime 客户端。
+- `server/qwenProxy.mjs`：本地 WebSocket 代理，负责把前端连接安全转发到 DashScope。
 - `src/App.tsx`：同传控制台、字幕时间轴、修正轨迹、术语表和总结界面。
 
-当前版本使用确定性的 mock 同传事件流，便于公开评审稳定复现。后续真实 AI 服务可以通过 ASR / Translation / TTS provider 接口接入。
+当前版本保留确定性的 mock 同传事件流，便于公开评审稳定复现；同时支持通过 Qwen Omni realtime 模型接入真实麦克风语音识别和翻译。
 
 ## 核心设计
 

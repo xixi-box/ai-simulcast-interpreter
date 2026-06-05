@@ -22,9 +22,16 @@ import {
 import { exportWebVtt } from './domain/exporters';
 import { defaultGlossary } from './domain/glossary';
 import { createSessionSummary } from './domain/summary';
-import type { CaptionSegment, GlossaryTerm, InterpreterMode } from './domain/types';
+import type { CaptionSegment, GlossaryTerm, InterpreterMode, SimulcastEvent } from './domain/types';
+import { startQwenRealtimeClient } from './providers/qwenRealtimeClient';
+import {
+  QWEN_REALTIME_MODELS,
+  type QwenCaptionUpdate,
+  type QwenOmniModel,
+} from './providers/qwenOmni';
 
 const PLAYBACK_STEP_MS = 1450;
+type InputProvider = 'mock' | 'qwen';
 
 export default function App() {
   const [isRunning, setIsRunning] = useState(false);
@@ -36,7 +43,11 @@ export default function App() {
   const [sourceTerm, setSourceTerm] = useState('');
   const [targetTerm, setTargetTerm] = useState('');
   const [selectedSegmentId, setSelectedSegmentId] = useState<string | null>(null);
+  const [inputProvider, setInputProvider] = useState<InputProvider>('mock');
+  const [qwenModel, setQwenModel] = useState<QwenOmniModel>('qwen3.5-omni-plus-realtime');
+  const [qwenStatus, setQwenStatus] = useState('Qwen 代理未连接');
   const spokenRevisionRef = useRef<string>('');
+  const qwenClientRef = useRef<{ stop: () => void } | null>(null);
 
   const metrics = useMemo(() => getCaptionMetrics(segments), [segments]);
   const summary = useMemo(() => createSessionSummary(segments), [segments]);
@@ -44,7 +55,13 @@ export default function App() {
   const latestSegment = segments.at(-1);
 
   useEffect(() => {
-    if (!isRunning) {
+    return () => {
+      stopQwenClient();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isRunning || inputProvider !== 'mock') {
       return;
     }
 
@@ -60,7 +77,7 @@ export default function App() {
     }, mode === 'low-latency' ? PLAYBACK_STEP_MS * 0.72 : PLAYBACK_STEP_MS);
 
     return () => window.clearTimeout(timer);
-  }, [eventIndex, glossary, isRunning, mode]);
+  }, [eventIndex, glossary, inputProvider, isRunning, mode]);
 
   useEffect(() => {
     setSegments((current) => rerenderCaptionsWithGlossary(current, glossary));
@@ -84,16 +101,44 @@ export default function App() {
     window.speechSynthesis.speak(utterance);
   }, [latestSegment, voiceEnabled]);
 
-  function handleStart() {
-    setIsRunning(true);
+  async function handleStart() {
+    if (inputProvider === 'mock') {
+      setIsRunning(true);
+      return;
+    }
+
+    if (qwenClientRef.current) {
+      setIsRunning(true);
+      return;
+    }
+
+    try {
+      setQwenStatus('正在连接 Qwen Realtime...');
+      qwenClientRef.current = await startQwenRealtimeClient({
+        model: qwenModel,
+        glossary,
+        onCaption: handleQwenCaption,
+        onStatus: setQwenStatus,
+        onError: (message) => {
+          setQwenStatus(message);
+          setIsRunning(false);
+        },
+      });
+      setIsRunning(true);
+    } catch (error) {
+      setQwenStatus(error instanceof Error ? error.message : '无法启动 Qwen 麦克风同传');
+      setIsRunning(false);
+    }
   }
 
   function handlePause() {
     setIsRunning(false);
+    stopQwenClient();
   }
 
   function handleReset() {
     setIsRunning(false);
+    stopQwenClient();
     setEventIndex(0);
     setSegments([]);
     setSelectedSegmentId(null);
@@ -101,6 +146,32 @@ export default function App() {
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
+  }
+
+  function stopQwenClient() {
+    qwenClientRef.current?.stop();
+    qwenClientRef.current = null;
+  }
+
+  function handleQwenCaption(update: QwenCaptionUpdate) {
+    setSegments((current) => {
+      const existing = current.find((segment) => segment.id === update.id);
+      const event: SimulcastEvent = {
+        id: update.id,
+        startsAtMs: existing?.startsAtMs ?? Math.max(0, current.length * 3600),
+        endsAtMs: existing?.endsAtMs ?? Math.max(3000, current.length * 3600 + 3200),
+        sourceText: update.sourceText ?? existing?.sourceText ?? '',
+        translation: update.translation ?? existing?.translation ?? '',
+        revision: existing ? existing.revision + 1 : 1,
+        confidence: update.isFinal ? 0.92 : 0.68,
+        latencyMs: update.isFinal ? 1200 : 680,
+        isFinal: update.isFinal,
+        reason: update.reason ?? (existing ? 'Qwen Omni 流式事件更新了当前字幕。' : undefined),
+      };
+
+      return upsertCaptionEvent(current, event, glossary);
+    });
+    setSelectedSegmentId(update.id);
   }
 
   function handleAddTerm() {
@@ -158,7 +229,7 @@ export default function App() {
           <div className="console-header">
             <div>
               <span className="console-label">当前输入</span>
-              <strong>内置技术演讲流</strong>
+              <strong>{inputProvider === 'mock' ? '内置技术演讲流' : 'Qwen 麦克风实时流'}</strong>
             </div>
             <span className={isRunning ? 'live-pill is-live' : 'live-pill'}>
               {isRunning ? 'LIVE' : 'READY'}
@@ -210,6 +281,35 @@ export default function App() {
             >
               稳定优先
             </button>
+          </div>
+
+          <div className="provider-settings">
+            <label>
+              <span>输入源</span>
+              <select
+                value={inputProvider}
+                onChange={(event) => setInputProvider(event.target.value as InputProvider)}
+                disabled={isRunning}
+              >
+                <option value="mock">内置演示流</option>
+                <option value="qwen">Qwen Omni 麦克风</option>
+              </select>
+            </label>
+            <label>
+              <span>Qwen 模型</span>
+              <select
+                value={qwenModel}
+                onChange={(event) => setQwenModel(event.target.value as QwenOmniModel)}
+                disabled={isRunning || inputProvider !== 'qwen'}
+              >
+                {QWEN_REALTIME_MODELS.map((model) => (
+                  <option key={model} value={model}>
+                    {model}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p>{inputProvider === 'qwen' ? qwenStatus : 'Mock 模式不消耗 API 免费额度'}</p>
           </div>
         </div>
       </section>

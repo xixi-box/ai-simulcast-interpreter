@@ -420,6 +420,35 @@ button:disabled {
   background: #fff;
 }
 
+.provider-settings {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  background: #f6f9fb;
+}
+
+.provider-settings label {
+  display: grid;
+  gap: 6px;
+}
+
+.provider-settings span,
+.provider-settings p {
+  margin: 0;
+  color: #647282;
+  font-size: 0.82rem;
+}
+
+.provider-settings select {
+  min-width: 0;
+  width: 100%;
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid #dbe4ec;
+  color: #17212b;
+  background: #fff;
+}
+
 .term-list {
   display: grid;
   gap: 8px;
