@@ -17,6 +17,12 @@ export const QWEN_REALTIME_MODELS = QWEN_OMNI_MODELS.filter((model) =>
   model.includes('realtime'),
 ) as QwenOmniModel[];
 
+export interface QwenModelOption {
+  model: QwenOmniModel;
+  supportsRealtime: boolean;
+  disabledReason?: string;
+}
+
 const DASHSCOPE_REALTIME_URL = 'wss://dashscope.aliyuncs.com/api-ws/v1/realtime';
 
 interface SessionUpdateOptions {
@@ -137,6 +143,20 @@ export function mapQwenRealtimeEventToCaption(
 
 export function isRealtimeQwenModel(model: string): model is QwenOmniModel {
   return QWEN_REALTIME_MODELS.includes(model as QwenOmniModel);
+}
+
+export function getQwenModelOptions(): QwenModelOption[] {
+  return QWEN_OMNI_MODELS.map((model) => {
+    const supportsRealtime = isRealtimeQwenModel(model);
+
+    return {
+      model,
+      supportsRealtime,
+      disabledReason: supportsRealtime
+        ? undefined
+        : '该模型不是 realtime 版本，不用于麦克风实时流。',
+    };
+  });
 }
 
 function assertRealtimeModel(model: string): asserts model is QwenOmniModel {

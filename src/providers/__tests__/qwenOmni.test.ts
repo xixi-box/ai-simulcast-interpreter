@@ -3,14 +3,27 @@ import {
   QWEN_OMNI_MODELS,
   buildQwenRealtimeSessionUpdate,
   buildQwenRealtimeUrl,
+  getQwenModelOptions,
   mapQwenRealtimeEventToCaption,
 } from '../qwenOmni';
 
 describe('qwen omni provider', () => {
   it('allows the Qwen3.5 Omni models requested for the project', () => {
+    expect(QWEN_OMNI_MODELS).toHaveLength(8);
     expect(QWEN_OMNI_MODELS).toContain('qwen3.5-omni-plus-realtime');
     expect(QWEN_OMNI_MODELS).toContain('qwen3.5-omni-flash-realtime-2026-03-15');
     expect(QWEN_OMNI_MODELS).toContain('qwen3.5-omni-plus-2026-03-15');
+  });
+
+  it('exposes all requested models while marking realtime capability', () => {
+    const options = getQwenModelOptions();
+
+    expect(options).toHaveLength(8);
+    expect(options.filter((option) => option.supportsRealtime)).toHaveLength(4);
+    expect(options.find((option) => option.model === 'qwen3.5-omni-plus')).toMatchObject({
+      supportsRealtime: false,
+      disabledReason: '该模型不是 realtime 版本，不用于麦克风实时流。',
+    });
   });
 
   it('builds a DashScope realtime websocket url with model validation', () => {

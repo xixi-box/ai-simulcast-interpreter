@@ -62,7 +62,17 @@ npm run dev
 
 5. 页面中把“输入源”切换为“Qwen Omni 麦克风”，选择 realtime 模型后点击“开始同传”。
 
-当前模型白名单包含你指定的这些模型：
+项目根目录已经提供本地 `.env` 填写位：
+
+```bash
+DASHSCOPE_API_KEY=
+QWEN_PROXY_PORT=8787
+VITE_QWEN_PROXY_HOST=127.0.0.1:8787
+```
+
+把 Key 填到 `DASHSCOPE_API_KEY=` 后面即可。`.env` 已被 `.gitignore` 忽略，不会提交到公开 GitHub。
+
+当前模型白名单和页面展示包含你指定的全部 8 个模型：
 
 - `qwen3.5-omni-plus-2026-03-15`
 - `qwen3.5-omni-plus-realtime`
@@ -73,7 +83,7 @@ npm run dev
 - `qwen3.5-omni-plus`
 - `qwen3.5-omni-flash-2026-03-15`
 
-其中麦克风实时同传只开放 `realtime` 模型，因为普通 plus / flash 模型更适合 HTTP 多模态请求，不适合浏览器实时音频流。
+其中麦克风实时同传只能选择带 `realtime` 的模型，因为普通 plus / flash 模型更适合 HTTP 多模态请求，不适合浏览器实时音频流。页面会展示全部 8 个模型，但会禁用非 realtime 模型并标注“非 realtime”。
 
 官方参考：
 

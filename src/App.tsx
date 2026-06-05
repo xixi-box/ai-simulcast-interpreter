@@ -25,7 +25,7 @@ import { createSessionSummary } from './domain/summary';
 import type { CaptionSegment, GlossaryTerm, InterpreterMode, SimulcastEvent } from './domain/types';
 import { startQwenRealtimeClient } from './providers/qwenRealtimeClient';
 import {
-  QWEN_REALTIME_MODELS,
+  getQwenModelOptions,
   type QwenCaptionUpdate,
   type QwenOmniModel,
 } from './providers/qwenOmni';
@@ -51,6 +51,7 @@ export default function App() {
 
   const metrics = useMemo(() => getCaptionMetrics(segments), [segments]);
   const summary = useMemo(() => createSessionSummary(segments), [segments]);
+  const qwenModelOptions = useMemo(() => getQwenModelOptions(), []);
   const selectedSegment = segments.find((segment) => segment.id === selectedSegmentId);
   const latestSegment = segments.at(-1);
 
@@ -302,14 +303,23 @@ export default function App() {
                 onChange={(event) => setQwenModel(event.target.value as QwenOmniModel)}
                 disabled={isRunning || inputProvider !== 'qwen'}
               >
-                {QWEN_REALTIME_MODELS.map((model) => (
-                  <option key={model} value={model}>
-                    {model}
+                {qwenModelOptions.map((option) => (
+                  <option
+                    key={option.model}
+                    value={option.model}
+                    disabled={!option.supportsRealtime}
+                  >
+                    {option.model}
+                    {option.supportsRealtime ? '' : ' · 非 realtime'}
                   </option>
                 ))}
               </select>
             </label>
-            <p>{inputProvider === 'qwen' ? qwenStatus : 'Mock 模式不消耗 API 免费额度'}</p>
+            <p>
+              {inputProvider === 'qwen'
+                ? `${qwenStatus} API Key 在项目根目录 .env 的 DASHSCOPE_API_KEY 中填写。`
+                : 'Mock 模式不消耗 API 免费额度'}
+            </p>
           </div>
         </div>
       </section>
